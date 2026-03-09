@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blackjack Pro Tracker</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --warning: #f39c12;
+            --info: #3498db;
+            --light: #ecf0f1;
+            --dark: #2c3e50;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f6fa;
+            color: var(--dark);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        /* Modal Setup & Result */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white; padding: 30px; border-radius: 10px; width: 300px;
+        }
+        .modal-content input {
+            width: 100%; padding: 8px; margin: 10px 0; box-sizing: border-box;
+        }
+        .btn-start {
+            width: 100%; padding: 10px; background: var(--success); color: white;
+            border: none; border-radius: 5px; font-size: 16px; cursor: pointer; font-weight: bold;
+        }
+        .btn-next { background: var(--info); }
+        /* Top Bar */
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 15px; font-size: 14px;
+        }
+        .btn-small {
+            padding: 5px 10px; border: none; border-radius: 3px; cursor: pointer; font-weight: bold;
+        }
+        /* Banner */
+        #banner {
+            background: var(--primary); color: white; padding: 12px;
+            border-radius: 5px; text-align: center; font-weight: bold; margin-bottom: 15px;
+        }
+        /* Board */
+        .board {
+            border: 2px solid #bdc3c7; border-radius: 8px; padding: 15px; margin-bottom: 15px;
+        }
+        .player-row { padding: 5px 0; border-bottom: 1px dashed #ecf0f1; }
+        .dealer-row { padding: 10px 0 5px 0; font-weight: bold; color: var(--danger); }
+        .deck-info { text-align: right; font-size: 12px; color: #7f8c8d; margin-top: 10px; }
+        /* Numpad */
+        .numpad {
+            display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 15px;
+        }
+        .card-btn {
+            padding: 15px 0; border: none; border-radius: 5px; font-size: 16px; font-weight: bold;
+            cursor: pointer; display: flex; flex-direction: column; align-items: center;
+        }
+        .card-btn small { font-size: 10px; font-weight: normal; margin-top: 3px; }
+        .btn-red { background: #ff7675; color: white; }
+        .btn-blue { background: #74b9ff; color: white; }
+        .btn-light { background: #f1f2f6; color: var(--dark); }
+        /* Action Area */
+        .action-area {
+            background: var(--light); padding: 15px; border-radius: 8px; margin-bottom: 15px;
+        }
+        #ai-result { margin-bottom: 15px; font-size: 15px; line-height: 1.5; white-space: pre-line; }
+        .action-btns { display: flex; gap: 5px; }
+        .action-btns button {
+            flex: 1; padding: 10px; border: none; border-radius: 5px; font-weight: bold;
+            color: white; cursor: pointer; opacity: 0.5;
+        }
+        .action-btns button:not([disabled]) { opacity: 1; }
+        .btn-hit { background: var(--success); }
+        .btn-stand { background: var(--danger); }
+        .btn-double { background: var(--info); }
+        .btn-split { background: #9b59b6; }
+        
+        .main-btn {
+            width: 100%; padding: 12px; background: var(--warning); color: var(--dark);
+            border: none; border-radius: 5px; font-size: 16px; font-weight: bold; cursor: pointer;
+        }
+        .hidden { display: none !important; }
+        .highlight { color: var(--success); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 style="margin-top:0; text-align:center;">ตั้งค่าโต๊ะ</h2>
+            <label>จำนวนสำรับไพ่ (Deck):</label>
+            <input type="number" id="inp-decks" value="6" min="1" max="8">
+            <label>จำนวนผู้เล่น (รวมคุณ):</label>
+            <input type="number" id="inp-players" value="3" min="1" max="7">
+            <label>คุณนั่งตำแหน่งที่:</label>
+            <input type="number" id="inp-pos" value="2" min="1" max="7">
+            <button class="btn-start" onclick="startGame()">เริ่มเกม!</button>
+        </div>
+    </div>
+
+    <div id="result-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="text-align: center;">
+            <h2 id="result-title" style="margin-top: 0; font-size: 24px;">ผลลัพธ์</h2>
+            <p id="result-desc" style="font-size: 16px; margin-bottom: 25px;"></p>
+            <button class="btn-start btn-next" onclick="closeResultAndStart()">เริ่มตาต่อไป</button>
+        </div>
+    </div>
+
+    <div class="container hidden" id="app-container">
+        <div class="top-bar">
+            <span id="stats">ชนะ: 0 | แพ้: 0 | เสมอ: 0</span>
+            <div>
+                <button class="btn-small" style="background:#bdc3c7;" onclick="undoAction()" id="btn-undo" disabled>ย้อนกลับ</button>
+                <button class="btn-small" style="background:var(--danger); color:white;" onclick="fullReset()">สับขอนใหม่</button>
+            </div>
+        </div>
+
+        <div id="banner">รอเริ่มเกม...</div>
+
+        <div class="board">
+            <div id="players-board"></div>
+            <div class="dealer-row" id="dealer-board">เจ้ามือ: [] (0 แต้ม)</div>
+            <div class="deck-info" id="deck-info">ไพ่เหลือในขอน: 0 ใบ</div>
+        </div>
+
+        <div class="numpad" id="numpad">
+            </div>
+
+        <div class="action-area">
+            <div id="ai-result">รอแจกไพ่...</div>
+            <div class="action-btns">
+                <button class="btn-hit" id="act-hit" onclick="recordAction('HIT')" disabled>HIT</button>
+                <button class="btn-stand" id="act-stand" onclick="recordAction('STAND')" disabled>STAND</button>
+                <button class="btn-double" id="act-double" onclick="recordAction('DOUBLE')" disabled>DOUBLE</button>
+                <button class="btn-split" id="act-split" onclick="recordAction('SPLIT')" disabled>SPLIT</button>
+            </div>
+        </div>
+
+        <button class="main-btn" onclick="processRound()">จบตา / ประมวลผลและเริ่มตาใหม่</button>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ระบบตัวแปร (State Management)
+        // ==========================================
+        let state = {
+            numDecks: 6, totalPlayers: 3, userIndex: 1,
+            mainDeck: [], roundDeck: [], discardPile: [],
+            hands: [], dealerHand: [],
+            phase: 'INIT', dealQueue: [], currentTurn: 0, actionTaken: null,
+            history: [], stats: { wins: 0, losses: 0, pushes: 0 }
+        };
+
+        const cardsLayout = [
+            {val: '2', color: 'btn-light'}, {val: '3', color: 'btn-light'}, {val: '4', color: 'btn-light'}, {val: '5', color: 'btn-light'}, {val: '6', color: 'btn-light'},
+            {val: '7', color: 'btn-light'}, {val: '8', color: 'btn-light'}, {val: '9', color: 'btn-light'}, {val: '10', color: 'btn-blue'}, {val: 'J', color: 'btn-blue'},
+            {val: 'Q', color: 'btn-blue'}, {val: 'K', color: 'btn-blue'}, {val: 'A', color: 'btn-red'}
+        ];
+
+        // ==========================================
+        // 2. ตรรกะไพ่ (Core Logic)
+        // ==========================================
+        function initDeck() {
+            const baseDeck = [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10, 11];
+            state.mainDeck = [];
+            for(let i=0; i<4 * state.numDecks; i++) {
+                state.mainDeck = state.mainDeck.concat(baseDeck);
+            }
+            state.roundDeck = [...state.mainDeck];
+            state.discardPile = [];
+            state.history = [];
+        }
+
+        function getScore(hand) {
+            let score = hand.reduce((a, b) => a + b, 0);
+            let aces = hand.filter(c => c === 11).length;
+            while (score > 21 && aces > 0) {
+                score -= 10;
+                aces -= 1;
+            }
+            return score;
+        }
+
+        function parseCard(c) {
+            if (c === 'A') return 11;
+            if (['J', 'Q', 'K'].includes(c)) return 10;
+            return parseInt(c);
+        }
+
+        // ==========================================
+        // 3. ระบบ AI Monte Carlo Simulation
+        // ==========================================
+        function simulateAction(action, numSims = 5000) {
+            if (state.dealerHand.length === 0) return 0.0;
+            let wins = 0;
+            const userHand = state.hands[state.userIndex];
+
+            for (let i = 0; i < numSims; i++) {
+                let simDeck = [...state.roundDeck];
+                for (let k = 0; k < Math.min(15, simDeck.length); k++) {
+                    const randIdx = k + Math.floor(Math.random() * (simDeck.length - k));
+                    [simDeck[k], simDeck[randIdx]] = [simDeck[randIdx], simDeck[k]];
+                }
+                let drawnCards = simDeck.slice(0, 15);
+                
+                let pHand = [...userHand];
+                let dHand = [...state.dealerHand];
+
+                if (action === 'HIT') {
+                    pHand.push(drawnCards.shift());
+                    while (getScore(pHand) < 15 && drawnCards.length > 0) pHand.push(drawnCards.shift());
+                } else if (action === 'DOUBLE') {
+                    pHand.push(drawnCards.shift());
+                } else if (action === 'SPLIT') {
+                    pHand = [pHand[0], drawnCards.shift()];
+                    while (getScore(pHand) < 15 && drawnCards.length > 0) pHand.push(drawnCards.shift());
+                }
+
+                let pScore = getScore(pHand);
+                if (pScore > 21) continue; 
+
+                let dScore = getScore(dHand);
+                while (dScore < 17 && drawnCards.length > 0) {
+                    dHand.push(drawnCards.shift());
+                    dScore = getScore(dHand);
+                }
+
+                if (dScore > 21 || pScore > dScore) wins++;
+            }
+            return (wins / numSims) * 100;
+        }
+
+        function runAIAnalysis() {
+            document.getElementById('ai-result').innerHTML = "กำลังคำนวณ AI (5,000 รูปแบบ)...";
+            setButtonsState(false);
+            
+            setTimeout(() => {
+                // ระบบป้องกันการค้าง (Fail-Safe): ใช้ try-catch เพื่อป้องกันไม่ให้ปุ่มล็อกถาวร
+                try {
+                    const userHand = state.hands[state.userIndex];
+                    let actions = ['HIT', 'STAND'];
+                    if (userHand.length === 2) actions.push('DOUBLE');
+                    if (userHand.length === 2 && userHand[0] === userHand[1]) actions.push('SPLIT');
+
+                    let results = [];
+                    for (let act of actions) {
+                        results.push({ action: act, winRate: simulateAction(act) });
+                    }
+                    
+                    results.sort((a, b) => b.winRate - a.winRate);
+                    let bestMove = results[0].action;
+
+                    let html = `<b>แนะนำให้: <span style="color:var(--success); font-size:18px;">${bestMove}</span></b><br><br>`;
+                    results.forEach(r => {
+                        let star = r.action === bestMove ? " (แนะนำ)" : "";
+                        html += `[${r.action}] โอกาสชนะ ${r.winRate.toFixed(1)}% ${star}<br>`;
+                    });
+
+                    document.getElementById('ai-result').innerHTML = html;
+                } catch (e) {
+                    console.error("AI Error: ", e);
+                    document.getElementById('ai-result').innerHTML = "การคำนวณ AI ขัดข้องชั่วคราว แต่คุณยังเล่นต่อได้";
+                } finally {
+                    // การันตีว่าปุ่มต้องเปิดทำงานเสมอเมื่อ AI รันจบ
+                    setButtonsState(true);
+                }
+            }, 50);
+        }
+
+        // ==========================================
+        // 4. การจัดการ UI และ Workflow
+        // ==========================================
+        function startGame() {
+            let d = parseInt(document.getElementById('inp-decks').value);
+            let p = parseInt(document.getElementById('inp-players').value);
+            let pos = parseInt(document.getElementById('inp-pos').value);
+
+            if (pos < 1 || pos > p) { alert("ตำแหน่งต้องไม่เกินจำนวนผู้เล่นครับ"); return; }
+
+            state.numDecks = d;
+            state.totalPlayers = p;
+            state.userIndex = pos - 1;
+            
+            document.getElementById('setup-modal').classList.add('hidden');
+            document.getElementById('app-container').classList.remove('hidden');
+
+            buildNumpad();
+            initDeck();
+            startNewRound();
+        }
+
+        function buildNumpad() {
+            const np = document.getElementById('numpad');
+            np.innerHTML = '';
+            cardsLayout.forEach(c => {
+                let btn = document.createElement('button');
+                btn.className = `card-btn ${c.color}`;
+                btn.innerHTML = `${c.val}<br><small id="count-${c.val}">(0)</small>`;
+                btn.onclick = () => addCard(c.val);
+                np.appendChild(btn);
+            });
+        }
+
+        function updateUI() {
+            let pBoard = document.getElementById('players-board');
+            pBoard.innerHTML = '';
+            for (let i = 0; i < state.totalPlayers; i++) {
+                let hand = state.hands[i];
+                let score = getScore(hand);
+                let isUser = i === state.userIndex ? " (คุณ)" : "";
+                let isTurn = (i === state.currentTurn && !['INIT', 'DEALER_TURN', 'ROUND_OVER'].includes(state.phase)) ? " [กำลังเล่น]" : "";
+                let bj = (score === 21 && hand.length === 2) ? " BJ!" : "";
+                let bust = (score > 21) ? " (BUST)" : "";
+                
+                pBoard.innerHTML += `<div class="player-row" style="${isUser ? 'font-weight:bold;' : ''}">ผู้เล่น ${i+1}${isUser}${isTurn}: [${hand.join(', ')}] (${score} แต้ม) <span class="highlight" style="color:${score>21?'var(--danger)':'var(--success)'}">${bj}${bust}</span></div>`;
+            }
+            
+            let dScore = getScore(state.dealerHand);
+            let dBj = (dScore === 21 && state.dealerHand.length === 2) ? " BJ!" : "";
+            document.getElementById('dealer-board').innerHTML = `เจ้ามือ: [${state.dealerHand.join(', ')}] (${dScore} แต้ม) <span class="highlight">${dBj}</span>`;
+
+            document.getElementById('deck-info').innerText = `ไพ่เหลือในขอน: ${state.roundDeck.length} ใบ`;
+            cardsLayout.forEach(c => {
+                let val = parseCard(c.val);
+                let count = state.roundDeck.filter(x => x === val).length;
+                if (val === 10) count = Math.floor(count / 4); 
+                document.getElementById(`count-${c.val}`).innerText = `(${count})`;
+            });
+
+            document.getElementById('stats').innerText = `ชนะ: ${state.stats.wins} | แพ้: ${state.stats.losses} | เสมอ: ${state.stats.pushes}`;
+            document.getElementById('btn-undo').disabled = state.history.length === 0;
+        }
+
+        function updateBanner(text, bgColor) {
+            let banner = document.getElementById('banner');
+            banner.innerText = text;
+            banner.style.backgroundColor = bgColor;
+        }
+
+        function setButtonsState(enabled) {
+            let actHit = document.getElementById('act-hit');
+            let actStand = document.getElementById('act-stand');
+            let actDouble = document.getElementById('act-double');
+            let actSplit = document.getElementById('act-split');
+
+            if (!actHit || !actStand || !actDouble || !actSplit) return; // ป้องกัน UI error
+
+            actHit.disabled = !enabled;
+            actStand.disabled = !enabled;
+
+            if(enabled && state.currentTurn < state.totalPlayers) {
+                let hand = state.hands[state.currentTurn];
+                // ป้องกันกรณี hand error
+                if(hand) {
+                    actDouble.disabled = !(hand.length === 2);
+                    actSplit.disabled = !(hand.length === 2 && hand[0] === hand[1]);
+                } else {
+                    actDouble.disabled = true;
+                    actSplit.disabled = true;
+                }
+            } else {
+                actDouble.disabled = true;
+                actSplit.disabled = true;
+            }
+        }
+
+        // ==========================================
+        // 5. ลำดับการเล่นและการประกาศผลลัพธ์
+        // ==========================================
+        function saveState() {
+            state.history.push(JSON.parse(JSON.stringify(state)));
+            if (state.history.length > 20) state.history.shift();
+        }
+
+        function undoAction() {
+            if (state.history.length === 0) return;
+            let pastState = state.history.pop();
+            let currentHistory = state.history;
+            state = pastState;
+            state.history = currentHistory;
+            
+            updateUI();
+            if (state.phase === 'DEALING') promptNextDeal();
+            else if (state.phase === 'WAITING_CARD') updateBanner("ย้อนกลับแล้ว: กรุณากดไพ่ที่จั่วได้", "var(--warning)");
+            else if (state.phase === 'DEALER_TURN') updateBanner("ตาของเจ้ามือ: กดไพ่ที่เจ้ามือจั่วเพิ่ม", "var(--danger)");
+            else updateTurnState();
+        }
+
+        function fullReset() {
+            if(confirm("สับไพ่เริ่มขอนใหม่ทั้งหมด?")) {
+                initDeck();
+                startNewRound();
+            }
+        }
+
+        function processRound() {
+            if (state.phase === 'DEALING') {
+                alert("กรุณาแจกไพ่ให้ครบก่อนครับ"); return;
+            }
+            if (state.phase !== 'DEALER_TURN') {
+                if(!confirm("ผู้เล่นยังเล่นไม่ครบ ยืนยันที่จะข้ามและเริ่มตาใหม่หรือไม่?")) return;
+                startNewRound();
+                return;
+            }
+
+            let uHand = state.hands[state.userIndex];
+            let dHand = state.dealerHand;
+            if (uHand.length === 0 || dHand.length === 0) {
+                startNewRound(); return;
+            }
+
+            let uScore = getScore(uHand);
+            let dScore = getScore(dHand);
+            let uBj = (uScore === 21 && uHand.length === 2);
+            let dBj = (dScore === 21 && dHand.length === 2);
+
+            let result = "";
+            let title = "";
+            let titleColor = "";
+
+            if (uScore > 21) {
+                state.stats.losses++;
+                title = "คุณแพ้ (BUST)";
+                titleColor = "var(--danger)";
+                result = `แต้มคุณเกิน 21 (${uScore} แต้ม)`;
+            } else if (dScore > 21) {
+                state.stats.wins++;
+                title = "คุณชนะ";
+                titleColor = "var(--success)";
+                result = `เจ้ามือแต้มเกิน 21 (${dScore} แต้ม)`;
+            } else if (uBj && !dBj) {
+                state.stats.wins++;
+                title = "BLACKJACK!";
+                titleColor = "var(--success)";
+                result = "ยอดเยี่ยม! คุณได้แบล็คแจ็ค!";
+            } else if (dBj && !uBj) {
+                state.stats.losses++;
+                title = "คุณแพ้";
+                titleColor = "var(--danger)";
+                result = "เสียใจด้วย เจ้ามือได้แบล็คแจ็ค!";
+            } else if (uScore > dScore) {
+                state.stats.wins++;
+                title = "คุณชนะ";
+                titleColor = "var(--success)";
+                result = `แต้มคุณ (${uScore}) มากกว่าเจ้ามือ (${dScore})`;
+            } else if (uScore < dScore) {
+                state.stats.losses++;
+                title = "คุณแพ้";
+                titleColor = "var(--danger)";
+                result = `แต้มคุณ (${uScore}) น้อยกว่าเจ้ามือ (${dScore})`;
+            } else {
+                state.stats.pushes++;
+                title = "เสมอ (PUSH)";
+                titleColor = "var(--info)";
+                result = `แต้มเท่ากันพอดี (${uScore} แต้ม)`;
+            }
+
+            document.getElementById('result-title').innerText = title;
+            document.getElementById('result-title').style.color = titleColor;
+            document.getElementById('result-desc').innerText = result;
+            
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        function closeResultAndStart() {
+            document.getElementById('result-modal').classList.add('hidden');
+            startNewRound();
+        }
+
+        function startNewRound() {
+            saveState();
+
+            state.hands.forEach(h => state.discardPile.push(...h));
+            state.discardPile.push(...state.dealerHand);
+            
+            state.hands = Array.from({length: state.totalPlayers}, () => []);
+            state.dealerHand = [];
+            state.phase = 'DEALING';
+            
+            state.dealQueue = [];
+            for (let i = 0; i < state.totalPlayers; i++) {
+                state.dealQueue.push({type: 'P', idx: i}, {type: 'P', idx: i});
+            }
+            state.dealQueue.push({type: 'D', idx: 0});
+
+            setButtonsState(false);
+            document.getElementById('ai-result').innerText = "รอแจกไพ่ให้ครบ...";
+            updateUI();
+            promptNextDeal();
+        }
+
+        function promptNextDeal() {
+            if (state.dealQueue.length === 0) {
+                state.phase = 'PLAYING';
+                state.currentTurn = 0;
+                updateTurnState();
+                return;
+            }
+            let target = state.dealQueue[0];
+            if (target.type === 'P') {
+                let isUser = target.idx === state.userIndex ? " (คุณ)" : "";
+                updateBanner(`แจกไพ่: กดปุ่มไพ่ให้ ผู้เล่น ${target.idx + 1}${isUser}`, "var(--primary)");
+            } else {
+                updateBanner(`แจกไพ่: กดปุ่มไพ่หงายให้ เจ้ามือ`, "var(--primary)");
+            }
+        }
+
+        function addCard(cardStr) {
+            saveState();
+            let val = parseCard(cardStr);
+            
+            let index = state.roundDeck.indexOf(val);
+            if (index > -1) state.roundDeck.splice(index, 1);
+
+            if (state.phase === 'DEALING') {
+                let target = state.dealQueue.shift();
+                if (target.type === 'P') state.hands[target.idx].push(val);
+                else state.dealerHand.push(val);
+                
+                updateUI();
+                promptNextDeal();
+            } 
+            else if (state.phase === 'WAITING_CARD') {
+                state.hands[state.currentTurn].push(val);
+                
+                // แก้บั๊กเมื่อผู้เล่นกด Double แล้วจั่วไพ่เกิน 21 ระบบจะได้ไม่ข้ามคิวผิดพลาด
+                if (state.actionTaken === 'DOUBLE') {
+                    state.phase = 'PLAYING';
+                    state.currentTurn++; 
+                    updateTurnState();
+                } else {
+                    state.phase = 'PLAYING';
+                    updateTurnState();
+                }
+            }
+            else if (state.phase === 'DEALER_TURN') {
+                state.dealerHand.push(val);
+                updateUI();
+            }
+        }
+
+        function updateTurnState() {
+            updateUI();
+            
+            // 1. เช็คว่าจบตาของผู้เล่นทุกคนหรือยัง
+            if (state.currentTurn >= state.totalPlayers) {
+                state.phase = 'DEALER_TURN';
+                updateBanner("ตาของเจ้ามือ: กดไพ่ที่เจ้ามือจั่วเพิ่ม (ถ้ามี) แล้วกด 'จบตา/ประมวลผล'", "var(--danger)");
+                setButtonsState(false);
+                document.getElementById('ai-result').innerText = "รอเจ้ามือเปิดไพ่...";
+                return;
+            }
+
+            // 2. เช็คว่าผู้เล่นคนปัจจุบันแต้มระเบิด หรือแต้มครบ 21 แล้วหรือไม่
+            let score = getScore(state.hands[state.currentTurn]);
+            if (score >= 21) {
+                state.currentTurn++;
+                updateTurnState(); // ข้ามไปยังผู้เล่นคนถัดไปอัตโนมัติ
+                return;
+            }
+
+            // 3. ถ้ายังเล่นต่อได้ ให้เปิดปุ่มและทำงานตามตาของคนนั้นๆ
+            if (state.currentTurn === state.userIndex) {
+                updateBanner(`ตาของคุณ! AI กำลังประมวลผล...`, "var(--success)");
+                runAIAnalysis();
+            } else {
+                document.getElementById('ai-result').innerText = `กำลังรอ ผู้เล่น ${state.currentTurn + 1} เล่น...`;
+                updateBanner(`ตาของเพื่อน (ผู้เล่น ${state.currentTurn + 1}): กดปุ่มบันทึกว่าเพื่อนเลือกอะไร`, "var(--warning)");
+                
+                // การันตีการเปิดปุ่มให้ผู้เล่นถัดไป
+                setButtonsState(true);
+            }
+        }
+
+        function recordAction(action) {
+            saveState();
+            state.actionTaken = action;
+            setButtonsState(false); // ล็อกปุ่มไว้ก่อนจนกว่าจะเลือกไพ่ที่จั่วได้เสร็จ
+            
+            let pIdx = state.currentTurn;
+            let name = pIdx === state.userIndex ? "คุณ" : `เพื่อน (ผู้เล่น ${pIdx + 1})`;
+
+            if (action === 'STAND') {
+                state.currentTurn++;
+                updateTurnState();
+            } 
+            else if (action === 'HIT' || action === 'DOUBLE') {
+                state.phase = 'WAITING_CARD';
+                updateBanner(`${name}เลือก ${action}: กรุณากดไพ่ที่จั่วได้ 1 ใบ`, "#9b59b6");
+            } 
+            else if (action === 'SPLIT') {
+                state.hands[pIdx].pop(); 
+                state.phase = 'WAITING_CARD';
+                updateBanner(`${name}เลือก SPLIT: กรุณากดไพ่ใบที่ 2 ของขาแรก`, "#9b59b6");
+                updateUI();
+            }
+        }
+
+    </script>
+</body>
+</html>
